@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      test_version:
+        description: "Publish a test release, e.g. v2.25.0"
+        required: false
 
 permissions:
   contents: write
@@ -17,7 +21,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 track_updates.py
+        if: ${{ !inputs.test_version }}
+      - name: Publish test release
+        if: ${{ inputs.test_version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.test_version }}
+        run: |
+          python3 build_notes.py "$VERSION"
+          gh release create "test-${{ github.run_number }}-${{ github.run_attempt }}" \
+            --title "TDS $VERSION (test)" --notes-file notes.txt
       - name: Commit changes
+        if: ${{ !inputs.test_version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -27,6 +42,7 @@ jobs:
           git commit -m "Add new wiki updates"
           git push
           title=$(head -n 1 notes.txt | cut -c3-)
+          python3 build_notes.py "$title" || echo "Using the short notes."
           gh release create "update-${{ github.run_number }}-${{ github.run_attempt }}" \
             --title "TDS $title" --notes-file notes.txt --target "$(git rev-parse HEAD)"
         env:
